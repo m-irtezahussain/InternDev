@@ -1,5 +1,6 @@
 import bcrypt
 import jwt
+import hashlib, secrets
 from datetime import datetime, timedelta, timezone
 from app.core.config import settings
 
@@ -15,12 +16,33 @@ def verify_password(password: str, password_digest: str) -> bool:
     except ValueError:
         return False
 
-def create_access_token(email: str) -> str:
+def create_access_token(email: str, token_version: int) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "type": "access",
         "sub": str(email),
+        "ver": token_version,
         "iat": now,
         "exp": now + timedelta(minutes= settings.jwt_access_token_expire_minutes)
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+def decode_access_token(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            alorithms=[settings.jwt_algorithm],
+            options={"require": ["exp", "iat", "sub", "type"]}
+        )
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "access":
+        return None
+    return payload
+
+def generate_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()

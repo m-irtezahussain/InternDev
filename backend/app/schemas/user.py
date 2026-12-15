@@ -22,6 +22,17 @@ class CreateUser(BaseModel):
             raise ValueError("Password must be 8 characters long atleast.")
         return v
 
+class ResetPassword(BaseModel):
+    old_pw: str
+    new_pw: str
+
+    @field_validator("new_pw")
+    @classmethod
+    def validate_pw(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Password must be 8 characters long atleast.")
+        return v
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

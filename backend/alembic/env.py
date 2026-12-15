@@ -7,6 +7,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.db.base import Base
 from app.db.models import user
+from app.db.models import refresh_token
 
 
 config = context.config
