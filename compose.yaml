@@ -37,6 +37,19 @@ services:
     init: true
     restart: unless-stopped
 
+  frontend-dependencies:
+    image: interndev-frontend
+    pull_policy: never
+    working_dir: /app
+    user: "0:0"
+    # Refresh an existing volume, then hand it to the unprivileged app user.
+    command: ["sh", "-c", "npm ci --include=dev && chown -R 1000:1000 /app/node_modules"]
+    volumes:
+      - ./frontend/package.json:/app/package.json:ro
+      - ./frontend/package-lock.json:/app/package-lock.json:ro
+      - frontend_node_modules:/app/node_modules
+    restart: "no"
+
   frontend:
     build:
       context: ./frontend
@@ -46,6 +59,7 @@ services:
       - path: .env
         required: false
     environment:
+      API_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       WATCHPACK_POLLING: ${WATCHPACK_POLLING:-true}
     ports:
@@ -54,6 +68,8 @@ services:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
     depends_on:
+      frontend-dependencies:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
         restart: true

@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS development
 ENV NODE_ENV=development
 WORKDIR /app
-COPY --from=dependencies /app/node_modules ./node_modules
+COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node . .
 USER 1000
 EXPOSE 3000

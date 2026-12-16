@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     jwt_secret_key: str = ""
     jwt_access_token_expire_minutes: int = 30
     refresh_token_expiration_days: int = 14
+    max_failed_logins: int = 5
+    lockout_minutes: int = 30
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

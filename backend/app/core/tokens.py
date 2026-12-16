@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.models.user import User
 from app.db.models.refresh_token import RefreshToken
 from app.schemas.session import TokenResponse
-from app.core.security import refresh_token, hash_refresh_token, create_access_token
+from app.core.security import generate_refresh_token, hash_refresh_token, create_access_token
 from app.core.config import settings
 
 def issue_token(db: Session, user: User, family_id: str | None = None) -> TokenResponse:

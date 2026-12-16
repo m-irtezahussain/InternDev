@@ -1,12 +1,3 @@
-export const metadata = {
-  title: "InternDev",
-  description: "Next.js frontend for the InternDev API",
-};
-
-export default function RootLayout({ children }) {
-  return (
-    <html lang="en">
-      <body>{children}</body>
-    </html>
-  );
-}
+import "./globals.css";
+export const metadata = { title: { default: "internDev — Your developer life, in one place", template: "%s | internDev" }, description: "Your personal developer assistant. Organize resources, your vault, project credentials, and todos in one workspace." };
+export default function RootLayout({ children }) { return <html lang="en"><body>{children}</body></html>; }

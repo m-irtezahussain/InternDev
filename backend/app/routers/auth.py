@@ -13,6 +13,7 @@ from app.db.session import get_db
 from app.core.deps import get_current_user
 from app.core.security import hash_password, verify_password, create_access_token, hash_refresh_token
 from app.core.config import settings
+from app.core.rate_limit import RateLimiter
 from app.core.tokens import issue_token, revoke_all_sessions
 
 from datetime import timezone, datetime
@@ -20,9 +21,11 @@ from datetime import timezone, datetime
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 DUMMY_DIGEST = hash_password("dummy-password-for-timing")
+limit_login = RateLimiter(limit=10, window_seconds=60)
+limit_register = RateLimiter(limit=5, window_seconds=60)
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED, summary="Register a new user")
+@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_register)], summary="Register a new user")
 def register(payload: CreateUser, db: Session = Depends(get_db)):
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
@@ -44,14 +47,25 @@ def register(payload: CreateUser, db: Session = Depends(get_db)):
     db.refresh(user)
     return user
 
-@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK, summary="Login with any user")
+@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK, dependencies=[Depends(limit_login)], summary="Login with any user")
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == payload.email))
     if user is None:
         verify_password(payload.password, DUMMY_DIGEST)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid credentials.")
     
+    now = datetime.now(timezone.utc)
+
+    if user.locked_until and user.locked_until > now:
+        retry = int((user.locked_until - now).total_seconds()) + 1
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Account locked. Please try again later.", headers={"Retry-After": str(retry)})
+    
     if not verify_password(payload.password, user.password_digest):
+        user.failed_login_attempts += 1
+        if user.failed_login_attempts >= settings.max_failed_logins:
+            user.locked_until = now + timedelta(minutes=settings.lockout_minutes)
+            user.failed_login_attempts = 0
+        db.commit()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid credentials.")
     
     if not user.is_active:
@@ -59,7 +73,9 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 
     tokens = issue_token(db=db, user=user)
 
-    user.last_login_at = datetime.utcnow()
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    user.last_login_at = now
     db.commit()
     return tokens
 
