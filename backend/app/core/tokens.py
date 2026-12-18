@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 import secrets
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.db.models.user import User
@@ -18,7 +19,7 @@ def issue_token(db: Session, user: User, family_id: str | None = None) -> TokenR
         expires_at = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expiration_days)
     ))
     return TokenResponse(
-        token=create_access_token(user.email),
+        token=create_access_token(user.email, user.token_version),
         refresh_token=raw,
         expires_in=settings.jwt_access_token_expire_minutes * 60,
     )

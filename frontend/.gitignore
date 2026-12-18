@@ -1,2 +1,5 @@
 *.tsbuildinfo
 next-env.d.ts
+# The repository's Python lib/ rule must not hide frontend source.
+!lib/
+!lib/**

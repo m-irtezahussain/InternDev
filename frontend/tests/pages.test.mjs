@@ -14,8 +14,15 @@ require.extensions['.tsx']=(module,filename)=>{
  module._compile(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
 };
 require.extensions['.ts']=require.extensions['.tsx'];
+const { AppRouterContext } = require('next/dist/shared/lib/app-router-context.shared-runtime.js');
+const router = { replace() {}, refresh() {} };
+const renderAuth = mode => renderToStaticMarkup(React.createElement(AppRouterContext.Provider, {value:router}, React.createElement(AuthForm,{mode})));
 const Home=require('../app/page.tsx').default;
 const {AuthForm}=require('../components/auth/auth-form.tsx');
 test('landing links to both auth flows and exposes all feature sections',()=>{const html=renderToStaticMarkup(React.createElement(Home));for(const text of ['href="/signup"','href="/login"','id="resources"','id="vault"','id="credentials"','id="todos"','Sample workspace'])assert.ok(html.includes(text),text);});
-test('signup has required labeled identity fields and password guidance',()=>{const html=renderToStaticMarkup(React.createElement(AuthForm,{mode:'signup'}));for(const text of ['for="name"','for="email"','for="password"','minLength="8"','autoComplete="new-password"','Show password','href="/login"'])assert.ok(html.includes(text),text);});
-test('login supports password managers and links to signup',()=>{const html=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login'}));assert.ok(html.includes('autoComplete="current-password"'));assert.ok(html.includes('href="/signup"'));assert.ok(!html.includes('id="name"'));});
+test('signup has required labeled identity fields and password guidance',()=>{const html=renderAuth('signup');for(const text of ['for="name"','for="email"','for="password"','minLength="8"','autoComplete="new-password"','Show password','href="/login"'])assert.ok(html.includes(text),text);});
+test('login supports password managers and links to signup',()=>{const html=renderAuth('login');assert.ok(html.includes('autoComplete="current-password"'));assert.ok(html.includes('href="/signup"'));assert.ok(!html.includes('id="name"'));});
+
+const {ProjectsScreen}=require('../components/projects/projects-screen.tsx');
+const {WorkspaceShell}=require('../components/projects/workspace-shell.tsx');
+test('workspace exposes sidebar, project action and accessible loading state',()=>{const html=renderToStaticMarkup(React.createElement(AppRouterContext.Provider,{value:router},React.createElement(WorkspaceShell,null,React.createElement(ProjectsScreen))));for(const text of ['aria-current="page"','Create project','Loading projects','Log out'])assert.ok(html.includes(text),text);});

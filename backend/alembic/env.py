@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.db.base import Base
 from app.db.models import user
 from app.db.models import refresh_token
-
+from app.db.models import project
 
 config = context.config
 if config.config_file_name is not None:

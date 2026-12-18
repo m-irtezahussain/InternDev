@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -19,8 +19,8 @@ def get_current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer
     if payload is None:
         raise unauthorized
 
-    user = db.scalar(select(User).where(User.email == payload["sub"]))
-    if user is None or not user.is_active or user.token_version != payload["ver"]:
+    user = db.scalar(select(User).where(User.email == payload.get("sub")))
+    if user is None or not user.is_active or user.token_version != payload.get("ver"):
         raise unauthorized
 
     return user

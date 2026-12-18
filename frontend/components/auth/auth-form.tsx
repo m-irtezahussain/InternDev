@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert";
 import { Brand } from "@/components/marketing/brand";
 import { submitAuth } from "@/lib/auth";
 export function AuthForm({ mode }: { mode: "signup" | "login" }) {
+ const router = useRouter();
  const signup = mode === "signup";
  const [visible, setVisible] = useState(false);
  const [pending, setPending] = useState(false);
@@ -18,7 +20,7 @@ export function AuthForm({ mode }: { mode: "signup" | "login" }) {
  async function onSubmit(event: FormEvent<HTMLFormElement>) {
   event.preventDefault(); if (pending) return; setPending(true); setError("");
   const data = new FormData(event.currentTarget);
-  try { await submitAuth(mode, { email: String(data.get("email")), password: String(data.get("password")), ...(signup ? { name: String(data.get("name")) } : {}) }); setSuccess(true); }
+  try { await submitAuth(mode, { email: String(data.get("email")), password: String(data.get("password")), ...(signup ? { name: String(data.get("name")) } : {}) }); if (signup) setSuccess(true); else { router.replace("/projects"); router.refresh(); } }
   catch (e) { setError(e instanceof Error ? e.message : "Something went wrong. Please try again."); }
   finally { setPending(false); }
  }

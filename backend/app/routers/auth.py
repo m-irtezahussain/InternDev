@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.schemas.user import UserOut, CreateUser, ResetPassword
@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.rate_limit import RateLimiter
 from app.core.tokens import issue_token, revoke_all_sessions
 
-from datetime import timezone, datetime
+from datetime import timezone, datetime, timedelta
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -83,7 +83,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 def refresh(payload: RefreshRequest, db: Session = Depends(get_db)):
     unauthorized = HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
-    token = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(payload.refresh_token)))
+    token = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(payload.refresh_token)).with_for_update())
     if token is None:
         raise unauthorized
     
@@ -143,3 +143,7 @@ def logout_all(current_user: User = Depends(get_current_user), db: Session = Dep
     revoke_all_sessions(db, current_user)
     db.commit()
     return {"message": "All sessions terminated"}
+
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)) -> User:
+    return user
