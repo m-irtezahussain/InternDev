@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/loading-link";
 import { ArrowRight, ArrowUpRight, Bookmark, Check, CheckCheck, Code2, KeyRound, LockKeyhole, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";

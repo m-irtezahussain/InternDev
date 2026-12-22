@@ -1,0 +1,32 @@
+import {test,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
+import {JSDOM} from 'jsdom';
+const require=createRequire(import.meta.url),base=path.resolve(import.meta.dirname,'..');
+require.extensions['.ts']=require.extensions['.tsx']=(module,filename)=>{const source=readFileSync(filename,'utf8').replaceAll(/from "@\/([^\"]+)"/g,(_,name)=>`from ${JSON.stringify(path.join(base,name))}`);module._compile(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);};
+const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://localhost:3000',pretendToBeVisual:true});
+for(const key of ['window','document','navigator','HTMLElement','Element','Node','MutationObserver','HTMLFormElement','HTMLInputElement','HTMLSelectElement','DocumentFragment','CustomEvent','Event','FormData','getComputedStyle'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
+globalThis.self=window;
+window.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const React=require('react'),{act}=React,{createRoot}=require('react-dom/client'),{renderToStaticMarkup}=require('react-dom/server');
+const {AppRouterContext}=require('next/dist/shared/lib/app-router-context.shared-runtime.js');
+const {AuthForm}=require('../components/auth/auth-form.tsx');
+const {WorkspaceShell}=require('../components/projects/workspace-shell.tsx');
+const {LoadingRegion,PendingContent,RouteLoading}=require('../components/shared/loading-state.tsx');
+const originalFetch=globalThis.fetch;after(()=>{globalThis.fetch=originalFetch;dom.window.close();});
+async function mount(child,router={replace(){},refresh(){}}){const container=document.createElement('div');document.body.append(container);const root=createRoot(container);try{await act(async()=>root.render(React.createElement(AppRouterContext.Provider,{value:router},child)));}catch(error){throw error.errors?.[0]||error;}return{container,async close(){await act(async()=>root.unmount());container.remove();}};}
+test('shared busy state has one accessible status and a decorative reduced-motion spinner',()=>{const html=renderToStaticMarkup(React.createElement(PendingContent,{label:'Saving project…'}));assert.equal((html.match(/role="status"/g)||[]).length,1);assert.ok(html.includes('Saving project…'));assert.ok(html.includes('data-slot="spinner"'));assert.ok(html.includes('aria-hidden="true"'));assert.ok(html.includes('motion-reduce:animate-none'));});
+test('list/editor loading regions preserve skeleton layouts and announce busy state',()=>{for(const kind of ['list','editor']){const html=renderToStaticMarkup(React.createElement(LoadingRegion,{label:'Loading data',kind}));assert.ok(html.includes('aria-busy="true"'));assert.ok(html.includes('data-slot="skeleton"'));assert.ok(html.includes('Loading data'));assert.ok(!html.includes('data-slot="spinner"'));}const html=renderToStaticMarkup(React.createElement(RouteLoading,{label:'Opening projects'}));assert.ok(html.includes('data-slot="frame"'));assert.ok(html.includes('Opening projects'));});
+for(const mode of ['login','signup'])test(`${mode} shows pending loader, rejects repeated submit, and recovers from failure`,async()=>{
+ let resolve;let requests=0;globalThis.fetch=()=>{requests++;return new Promise(done=>{resolve=done;});};
+ const ui=await mount(React.createElement(AuthForm,{mode}));const form=ui.container.querySelector('form');
+ await act(async()=>form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})));
+ const submit=ui.container.querySelector('button[type="submit"]');assert.equal(submit.disabled,true);assert.equal(form.getAttribute('aria-busy'),'true');assert.ok(submit.querySelector('[data-slot="spinner"]'));
+ await act(async()=>form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})));assert.equal(requests,1);
+ await act(async()=>resolve(Response.json({error:'failure'},{status:503})));assert.equal(submit.disabled,false);assert.equal(submit.querySelector('[data-slot="spinner"]'),null);assert.ok(ui.container.querySelector('[role="alert"]'));await ui.close();
+});
+test('signup success replaces pending feedback with account confirmation',async()=>{let resolve;globalThis.fetch=()=>new Promise(done=>{resolve=done;});const ui=await mount(React.createElement(AuthForm,{mode:'signup'}));await act(async()=>ui.container.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})));await act(async()=>resolve(Response.json({success:true})));assert.equal(ui.container.querySelector('form'),null);assert.equal(ui.container.querySelector('[data-slot="spinner"]'),null);assert.ok(ui.container.textContent.includes('Your account is ready'));await ui.close();});
+test('logout remains busy until completion and recovers on error',async()=>{let resolve;let calls=0;globalThis.fetch=()=>{calls++;return new Promise(done=>{resolve=done;});};const ui=await mount(React.createElement(WorkspaceShell,null,'Content'));const button=[...ui.container.querySelectorAll('button')].find(b=>b.textContent==='Log out');await act(async()=>button.click());assert.equal(button.disabled,true);assert.equal(button.getAttribute('aria-busy'),'true');assert.ok(button.querySelector('[data-slot="spinner"]'));await act(async()=>button.click());assert.equal(calls,1);await act(async()=>resolve(new Response(null,{status:503})));assert.equal(button.disabled,false);assert.ok(ui.container.textContent.includes('Couldn’t log out'));await ui.close();});

@@ -23,3 +23,10 @@ The development and production scripts use webpack because the installed Next.js
 Docker Compose runs `frontend-dependencies` before the frontend. It installs the lockfile into the shared dependency volume and assigns it to UID 1000, including when the volume predates new dependencies. After changing dependencies, run `docker compose up --build -d`; no volume deletion is needed.
 
 Origin validation uses the public `Host` header for direct Docker access. Behind an HTTPS/reverse proxy, set server-only `APP_ORIGIN` to the exact public origin (for example `https://interndev.example`). Forwarded host headers are not used as an origin allowlist.
+
+
+Notes now open in dedicated `/notes/new` and `/notes/[id]` editors. Tiptap supports bold, italic, underline, strike, headings, font sizes, theme-aware text colors, lists/checklists, quotes, code blocks, links, undo/redo, and clear formatting. Desktop editors include a notes rail; narrower screens use a back-to-list link.
+
+Autosave starts after an 800 ms pause, serializes writes, and retries on request. `Cmd/Ctrl+S` and Save now flush pending changes. Empty new pages do not create a note. Link navigation and tab close/reload warn about unsaved changes. Failed sessions leave the draft open; sign in in another tab, then retry. A draft exists in memory until saved and is not a persistent offline copy.
+
+Migration `d032a9c74b18` adds `content_format` with default `plain`, preserving existing content. Legacy notes convert to structured JSON only after an edit. Rich documents allow up to 200,000 serialized characters, with bounded/allowlisted nodes, marks, links, sizes and colors; plain text keeps the 50,000-character limit. Run `docker compose exec backend alembic upgrade head` on other deployments before using this editor.

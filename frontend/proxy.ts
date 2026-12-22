@@ -10,4 +10,4 @@ export async function proxy(request: NextRequest) {
   const response = NextResponse.redirect(new URL("/login", request.url)); clearSession(response); return response;
  }
 }
-export const config = { matcher: ["/projects/:path*"] };
+export const config = { matcher: ["/projects/:path*", "/notes/:path*"] };

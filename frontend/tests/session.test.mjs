@@ -51,3 +51,46 @@ test('Docker create request passes origin validation and reaches authentication'
  const req=new NextRequest('http://0.0.0.0:3000/api/projects',{method:'POST',headers:{host:'localhost:3000',origin:'http://localhost:3000','Content-Type':'application/json'},body:JSON.stringify({name:'Origin regression'})});
  assert.equal((await projectProxy(req)).status,401);
 });
+
+const {noteProxy}=require('../lib/server/notes.ts');
+test('notes proxy denies anonymous access and cross-site writes',async()=>{
+ assert.equal((await noteProxy(request())).status,401);
+ assert.equal((await noteProxy(request('','POST',{title:'Note',content:''},'https://attacker.example'))).status,403);
+});
+test('notes validates title, content, project and pagination',async()=>{
+ for(const data of [{title:' ',content:''},{title:'x'.repeat(201),content:''},{title:'Note',content:'x'.repeat(50001)},{title:'Note',content:'',project_id:-1},{title:'Note',content:null}])assert.equal((await noteProxy(request('','POST',data))).status,400);
+ for(const query of ['offset=-1','project_id=oops','project_id=1&free=true'])assert.equal((await noteProxy(new NextRequest(`http://localhost/api/notes?${query}`))).status,400);
+ assert.equal((await noteProxy(request(),'-1')).status,400);
+});
+test('notes list forwards project and personal filters',async()=>{
+ for(const query of ['project_id=12','free=true']){
+  globalThis.fetch=async(url,init)=>{assert.ok(url.includes(query));assert.equal(init.headers.Authorization,'Bearer valid');return Response.json([]);};
+  assert.equal((await noteProxy(new NextRequest(`http://localhost/api/notes?${query}`,{headers:{cookie:'interndev_access=valid'}}))).status,200);
+ }
+});
+test('notes create and edit preserve plain text and project association',async()=>{
+ for(const [method,id,path] of [['POST',undefined,'/notes/create'],['PATCH','7','/notes/7']]){
+  globalThis.fetch=async(url,init)=>{assert.ok(url.endsWith(path));assert.equal(init.method,'POST');assert.deepEqual(JSON.parse(init.body),{title:'Note',content:'<script>example</script>\nCode notes',project_id:12});return Response.json({id:7});};
+  assert.equal((await noteProxy(request('interndev_access=valid',method,{title:' Note ',content:'<script>example</script>\nCode notes',project_id:12}),id)).status,200);
+ }
+});
+test('notes delete handles empty response and safe not-found errors',async()=>{
+ globalThis.fetch=async(url,init)=>{assert.ok(url.endsWith('/notes/7'));assert.equal(init.method,'DELETE');return new Response(null,{status:204});};
+ assert.equal((await noteProxy(request('interndev_access=valid','DELETE'),'7')).status,204);
+ globalThis.fetch=async()=>Response.json({detail:'internal details'},{status:404});
+ const response=await noteProxy(request('interndev_access=valid'),'7');assert.equal(response.status,404);assert.deepEqual(await response.json(),{error:'Note not found.'});
+});
+test('notes client reports expired sessions and save errors',async()=>{
+ const {saveNote,removeNote}=require('../lib/notes.ts');
+ const {AuthenticationRequired}=require('../lib/projects.ts');
+ globalThis.fetch=async()=>new Response(null,{status:401});await assert.rejects(()=>saveNote({title:'Note',content:'',project_id:null}),AuthenticationRequired);
+ globalThis.fetch=async()=>Response.json({error:'Save failed'},{status:503});await assert.rejects(()=>saveNote({title:'Note',content:'',project_id:null}),/Save failed/);
+ globalThis.fetch=async()=>new Response(null,{status:204});await removeNote(7);
+});
+test('rich note format is forwarded and plain-text limits remain compatible',async()=>{
+ const rich={title:'Rich note',content:JSON.stringify({type:'doc',content:[{type:'paragraph'}]}),content_format:'tiptap',project_id:null};
+ globalThis.fetch=async(url,init)=>{assert.deepEqual(JSON.parse(init.body),rich);return Response.json({...rich,id:7});};
+ assert.equal((await noteProxy(request('interndev_access=valid','PATCH',rich),'7')).status,200);
+ assert.equal((await noteProxy(request('','POST',{...rich,content_format:'html'}))).status,400);
+ assert.equal((await noteProxy(request('','POST',{...rich,content:'x'.repeat(200001)}))).status,400);
+});
