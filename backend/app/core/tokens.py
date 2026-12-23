@@ -19,6 +19,7 @@ def issue_token(db: Session, user: User, family_id: str | None = None) -> TokenR
         expires_at = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expiration_days)
     ))
     return TokenResponse(
+        owner_id=user.id,
         token=create_access_token(user.email, user.token_version),
         refresh_token=raw,
         expires_in=settings.jwt_access_token_expire_minutes * 60,

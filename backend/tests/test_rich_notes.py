@@ -47,33 +47,22 @@ class RichNotesTests(unittest.TestCase):
         engine.dispose()
 
 
-    def test_note_crud_preserves_legacy_and_rich_documents(self):
+    def test_legacy_content_remains_available_for_browser_migration(self):
         from sqlalchemy.orm import Session
         from app.db.base import Base
         from app.db.models.user import User
         from app.db.models.project import Project
         from app.db.models.notes import Note
-        from app.routers.note import create_note, update_note, get_owned_note, delete_note
-        from app.schemas.note import NoteUpdate
-        engine=create_engine('sqlite://')
-        Base.metadata.create_all(engine)
+        from app.routers.vault import legacy
+        engine=create_engine('sqlite://');Base.metadata.create_all(engine)
         with Session(engine) as db:
-            user=User(name='Test',email='test@example.com',password_digest='unused')
+            user=User(name='Test',email='test@example.com',password_digest='unused',vault_version=1)
             db.add(user);db.flush()
-            project=Project(id=42,user_id=user.id,name='Example')
-            db.add(project);db.commit()
-            legacy=create_note(NoteCreate(title='Old',content='<b>literal</b>'),user,db)
-            update_note(NoteUpdate(title='Rename only'),legacy,user,db)
-            self.assertEqual(legacy.content_format,'plain')
-            self.assertEqual(legacy.content,'<b>literal</b>')
-            rich=create_note(NoteCreate(title='Rich',content=document([{'type':'bold'}]),content_format='tiptap',project_id=42),user,db)
-            self.assertEqual(get_owned_note(rich.id,user,db).content_format,'tiptap')
-            legacy_id=legacy.id
-            update_note(NoteUpdate(content=document(),content_format='tiptap'),legacy,user,db)
-            self.assertEqual(legacy.id,legacy_id)
-            self.assertEqual(legacy.content_format,'tiptap')
-            delete_note(rich,db)
-            self.assertIsNone(db.get(Note,rich.id))
+            note=Note(user_id=user.id,title='Rich legacy',content=document([{'type':'bold'}]),content_format='tiptap')
+            db.add(note);db.commit()
+            exported=legacy('notes',20,user,db)[0]
+            self.assertEqual(exported.content,note.content)
+            self.assertEqual(exported.content_format,'tiptap')
         engine.dispose()
 
 

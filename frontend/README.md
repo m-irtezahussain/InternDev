@@ -30,3 +30,20 @@ Notes now open in dedicated `/notes/new` and `/notes/[id]` editors. Tiptap suppo
 Autosave starts after an 800 ms pause, serializes writes, and retries on request. `Cmd/Ctrl+S` and Save now flush pending changes. Empty new pages do not create a note. Link navigation and tab close/reload warn about unsaved changes. Failed sessions leave the draft open; sign in in another tab, then retry. A draft exists in memory until saved and is not a persistent offline copy.
 
 Migration `d032a9c74b18` adds `content_format` with default `plain`, preserving existing content. Legacy notes convert to structured JSON only after an edit. Rich documents allow up to 200,000 serialized characters, with bounded/allowlisted nodes, marks, links, sizes and colors; plain text keeps the 50,000-character limit. Run `docker compose exec backend alembic upgrade head` on other deployments before using this editor.
+
+## Browser-encrypted vaults
+Run `docker compose exec backend alembic upgrade head` when deploying. New accounts
+use a master password and a user-held recovery key. Existing users select **old-account
+login**, sign in with the old password, choose a **different** master password, save
+the recovery key, and allow the browser to migrate projects and notes. Migration can
+be retried after interruption. No account content is deleted automatically.
+
+Reload locks the vault. Keys are not stored in cookies, localStorage, IndexedDB, or
+sessionStorage. Normal item APIs accept and return only ciphertext and metadata;
+plaintext validation and Tiptap rendering run on the device. Recovery is available
+at `/recover` and preserves the same vault key. It issues a new recovery key.
+
+Existing plaintext is protected only after that user's migration. Retire old backups
+and logs separately under your retention policy. See `ENCRYPTION.md` for the threat
+model, exact versioned formats, and rollout limitations. Only projects and notes are
+currently implemented; future credential/file modules must reuse this boundary.

@@ -5,22 +5,16 @@ from datetime import datetime
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
-class CreateUser(BaseModel):
+from app.schemas.vault import VaultSetup
+
+class CreateUser(VaultSetup):
     name: Name
     email: EmailStr
-    password: str
 
     @field_validator("email")
     @classmethod
     def normalize_email(cls, v: str) -> str:
         return v.strip().lower()
-
-    @field_validator("password")
-    @classmethod
-    def normalize_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be 8 characters long atleast.")
-        return v
 
 class ResetPassword(BaseModel):
     old_pw: str

@@ -1,8 +1,16 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
+from app.schemas.vault import AuthKey
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str = Field(max_length=180)
+    password: str | None = Field(default=None,max_length=180)
+    auth_key: AuthKey | None = None
+
+    @model_validator(mode="after")
+    def one_credential(self):
+        if bool(self.password)==bool(self.auth_key):raise ValueError("Supply exactly one credential")
+        return self
 
     @field_validator("email")
     @classmethod
@@ -10,6 +18,7 @@ class LoginRequest(BaseModel):
         return v.strip().lower()
 
 class TokenResponse(BaseModel):
+    owner_id: int
     token: str
     refresh_token: str
     token_type: str = "bearer"

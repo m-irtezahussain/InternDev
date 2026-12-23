@@ -22,6 +22,8 @@ from app.routers.project import create_project, get_all_projects, get_own_projec
 from app.routers.auth import refresh
 from app.schemas.project import ProjectCreate, UpdateProject
 from app.schemas.refresh import RefreshRequest
+from app.schemas.vault import EncryptedWrite
+from uuid import uuid4
 
 
 class ProjectAuthTests(unittest.TestCase):
@@ -29,7 +31,7 @@ class ProjectAuthTests(unittest.TestCase):
         self.engine = create_engine("sqlite://")
         Base.metadata.create_all(self.engine)
         self.db = Session(self.engine)
-        self.users = [User(name=n, email=f"{n}@example.com", password_digest="unused") for n in ["alex", "sam"]]
+        self.users = [User(name=n, email=f"{n}@example.com", password_digest="unused", vault_version=1) for n in ["alex", "sam"]]
         self.db.add_all(self.users)
         self.db.commit()
 
@@ -38,23 +40,23 @@ class ProjectAuthTests(unittest.TestCase):
         self.engine.dispose()
 
     def test_project_crud_and_pagination(self):
-        p = create_project(ProjectCreate(name=" Portfolio ", description="First draft"), self.db, self.users[0])
-        self.assertEqual(p.name, "Portfolio")
-        self.assertEqual(len(get_all_projects(20, 0, self.db, self.users[0])), 1)
-        self.assertEqual(get_all_projects(20, 1, self.db, self.users[0]), [])
-        update_project(UpdateProject(name="Portfolio v2", description=None), p, self.db)
-        self.assertEqual(p.name, "Portfolio v2")
-        self.assertIsNone(p.description)
-        delete_project(p, self.db)
-        self.assertEqual(get_all_projects(20, 0, self.db, self.users[0]), [])
+        data=EncryptedWrite(owner_id=self.users[0].id,crypto_id=uuid4(),payload='A'*100,encryption_version=1)
+        p=create_project(data,self.db,self.users[0])
+        self.assertIsNone(p.name)
+        self.assertEqual(len(get_all_projects(20,0,self.db,self.users[0])),1)
+        self.assertEqual(get_all_projects(20,1,self.db,self.users[0]),[])
+        update_project(p.id,EncryptedWrite(owner_id=self.users[0].id,crypto_id=p.crypto_id,payload='B'*100,encryption_version=1,expected_revision=1),self.db,self.users[0])
+        self.assertEqual(p.payload,'B'*100)
+        delete_project(p,self.db)
+        self.assertEqual(get_all_projects(20,0,self.db,self.users[0]),[])
 
     def test_other_users_cannot_read_update_or_delete(self):
-        p = create_project(ProjectCreate(name="Private"), self.db, self.users[0])
-        self.assertEqual(get_all_projects(20, 0, self.db, self.users[1]), [])
-        with self.assertRaises(HTTPException) as error:
-            get_own_projects(p.id, self.users[1], self.db)
-        self.assertEqual(error.exception.status_code, 404)
-        self.assertIsNotNone(self.db.get(Project, p.id))
+        data=EncryptedWrite(owner_id=self.users[0].id,crypto_id=uuid4(),payload='A'*100,encryption_version=1)
+        p=create_project(data,self.db,self.users[0])
+        self.assertEqual(get_all_projects(20,0,self.db,self.users[1]),[])
+        with self.assertRaises(HTTPException) as error:get_own_projects(p.id,self.users[1],self.db)
+        self.assertEqual(error.exception.status_code,404)
+        self.assertIsNotNone(self.db.get(Project,p.id))
 
     def test_invalid_project_payloads(self):
         for data in [{"name": " "}, {"name": "x" * 101}, {"name": "ok", "description": "x" * 2001}]:

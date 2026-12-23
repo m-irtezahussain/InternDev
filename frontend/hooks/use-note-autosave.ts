@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { NoteAutosave } from "@/lib/note-autosave";
 import { saveNote, type NoteInput } from "@/lib/notes";
 export function useNoteAutosave(initial:NoteInput,id?:number){
- const [queue]=useState(()=>new NoteAutosave(initial,id,saveNote));
+ const [queue]=useState(()=>{const cryptoId=crypto.randomUUID();return new NoteAutosave(initial,id,(data,noteId)=>saveNote({...data,crypto_id:cryptoId},noteId));});
  const state=useSyncExternalStore(queue.subscribe,queue.snapshot,queue.snapshot);
  useEffect(()=>{
   const unload=(event:BeforeUnloadEvent)=>{if(queue.state.dirty){event.preventDefault();}};

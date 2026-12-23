@@ -1,23 +1,26 @@
-import { NextRequest, NextResponse } from "next/server";
-export async function POST(request: NextRequest, context: { params: Promise<{ mode: string }> }) {
- const { mode } = await context.params;
- if (mode !== "login" && mode !== "signup") return NextResponse.json({ error: "Not found" }, { status: 404 });
- let fields: { name?: unknown; email?: unknown; password?: unknown };
- try { fields = await request.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
- if (!fields || typeof fields.email !== "string" || typeof fields.password !== "string" || fields.email.length > 254 || fields.password.length > 180 || (mode === "signup" && (typeof fields.name !== "string" || !fields.name.trim() || fields.name.trim().length > 50 || fields.password.length < 8))) return NextResponse.json({ error: "Invalid fields" }, { status: 400 });
- try {
-  const base = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-  const upstream = await fetch(`${base}/auth/${mode === "signup" ? "register" : "login"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: fields.email.trim().toLowerCase(), password: fields.password, ...(mode === "signup" ? { name: (fields.name as string).trim() } : {}) }), signal: AbortSignal.timeout(10000), cache: "no-store" });
-  if (!upstream.ok) return NextResponse.json({ error: "Authentication failed" }, { status: mode === "login" && upstream.status === 400 ? 401 : upstream.status >= 500 ? 502 : 400 });
-  const result = NextResponse.json({ success: true });
-  result.headers.set("Cache-Control", "no-store");
-  if (mode === "login") {
-   const tokens: { token: string; refresh_token: string; expires_in: number } = await upstream.json();
-   if (typeof tokens.token !== "string" || typeof tokens.refresh_token !== "string" || !Number.isFinite(tokens.expires_in)) throw new Error("Invalid response");
-   const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
-   result.cookies.set("interndev_access", tokens.token, { ...options, maxAge: tokens.expires_in });
-   result.cookies.set("interndev_refresh", tokens.refresh_token, options);
-  }
-  return result;
- } catch { return NextResponse.json({ error: "Service unavailable" }, { status: 502 }); }
+import { NextRequest,NextResponse } from "next/server";
+import { apiBase,sameOrigin,setSession } from "@/lib/server/session";
+const routes:Record<string,string>={signup:"register",login:"login",parameters:"parameters",recover:"recover","recovery-parameters":"recovery-parameters"};
+const fields=new Set(["name","email","password","auth_key","salt","wrapped_vault_key","recovery_wrapped_key","recovery_auth","recovery_credential","vault_version"]);
+export async function POST(request:NextRequest,context:{params:Promise<{mode:string}>}){
+ const {mode}=await context.params;
+ if(!Object.hasOwn(routes,mode))return NextResponse.json({error:"Not found"},{status:404});
+ if(!sameOrigin(request))return NextResponse.json({error:"Invalid origin"},{status:403});
+ let data:Record<string,unknown>;
+ try{
+  data=await request.json();
+  if(!data||Array.isArray(data)||typeof data.email!=="string"||data.email.length>254||Object.entries(data).some(([key,value])=>!fields.has(key)||(key==="vault_version"?value!==1:typeof value!=="string"||value.length>1024))||(mode==="signup"&&"password" in data))throw new Error();
+  if(data.password!==undefined&&(typeof data.password!=="string"||data.password.length>180))throw new Error();
+  if(mode==="signup"&& (typeof data.name!=="string"||!data.name.trim()||data.name.trim().length>50))throw new Error();
+  data.email=data.email.trim().toLowerCase();if(typeof data.name==="string")data.name=data.name.trim();
+ }catch{return NextResponse.json({error:"Invalid fields"},{status:400});}
+ try{
+  const upstream=await fetch(`${apiBase()}/auth/${routes[mode]}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),cache:"no-store",signal:AbortSignal.timeout(15000)});
+  if(!upstream.ok)return NextResponse.json({error:upstream.status===429?"Too many attempts. Please try again later.":"Authentication failed. Check your details and try again."},{status:upstream.status===400&&mode==="login"?401:upstream.status>=500?502:upstream.status});
+  const body=await upstream.json();
+  const response=NextResponse.json(["parameters","recovery-parameters"].includes(mode)?body:{success:true,...(typeof body.owner_id==="number"?{owner_id:body.owner_id}:{})});
+  response.headers.set("Cache-Control","no-store");
+  if(mode==="login"||mode==="recover")setSession(response,body);
+  return response;
+ }catch{return NextResponse.json({error:"Service unavailable. Please try again."},{status:503});}
 }

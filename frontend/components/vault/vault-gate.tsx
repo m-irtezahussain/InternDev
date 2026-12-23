@@ -1,0 +1,25 @@
+"use client";
+import Link from "@/components/shared/loading-link";
+import { useEffect,useState,useSyncExternalStore,type ReactNode,type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Card,CardHeader,CardTitle,CardDescription,CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Alert,AlertDescription } from "@/components/reui/alert";
+import { LoadingRegion,PendingContent } from "@/components/shared/loading-state";
+import { vaultStatus,migrateVault,setupExisting,unlockExisting,type VaultStatus } from "@/lib/vault/client";
+import { subscribeVault,vaultSnapshot,serverVaultSnapshot,lockVault } from "@/lib/vault/memory";
+import { RecoveryConfirmation } from "./recovery-confirmation";
+export function VaultGate({children}:{children:ReactNode}){
+ const keys=useSyncExternalStore(subscribeVault,vaultSnapshot,serverVaultSnapshot);
+ const [metadata,setMetadata]=useState<VaultStatus|null>(null),[readyFor,setReadyFor]=useState<typeof keys|null>(null),[error,setError]=useState(""),[version,setVersion]=useState(0),[count,setCount]=useState(0),[pending,setPending]=useState(false),[recovery,setRecovery]=useState("");
+ const ready=readyFor===keys;
+ useEffect(()=>{let active=true;void (async()=>{
+  const status=await vaultStatus();if(!active)return;setMetadata(status);
+  if(keys.unlocked&&keys.owner!==status.owner_id){lockVault();return;}
+  if(keys.unlocked){await migrateVault(value=>{if(active)setCount(value);});const final=await vaultStatus();if(active){if(final.remaining)throw new Error("Migration is incomplete. Please retry.");setMetadata(final);setReadyFor(keys);}}
+ })().catch(error=>{if(active)setError(error instanceof Error?error.message:"Couldn’t open the vault.");});return()=>{active=false;};},[keys,version]);
+ async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();if(pending||!metadata)return;setPending(true);setError("");const form=event.currentTarget;const password=String(new FormData(form).get("master"));if(!metadata.vault_version&&password!==String(new FormData(form).get("confirm"))){setError("Master passwords do not match.");setPending(false);return;}try{if(metadata.vault_version)await unlockExisting(password,metadata);else setRecovery(await setupExisting(password,String(new FormData(form).get("legacy"))));form.reset();}catch(error){setError(error instanceof Error?error.message:"Couldn’t unlock.");}finally{setPending(false);}}
+ if(keys.unlocked&&ready&&!recovery)return children;
+ return <div className="flex min-h-dvh items-center justify-center p-4"><Card className="w-full max-w-sm"><CardHeader><CardTitle>{recovery?"Save your recovery key":keys.unlocked?"Encrypting your workspace":metadata?.vault_version?"Unlock your vault":"Set up your encrypted vault"}</CardTitle><CardDescription>Encryption keys stay in this tab’s memory. Reloading locks your vault.</CardDescription></CardHeader><CardContent>{recovery?<RecoveryConfirmation value={recovery} onContinue={()=>setRecovery("")}/>:<div className="flex flex-col gap-4">{error&&<Alert role="alert" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}{!metadata&&!error?<LoadingRegion label="Loading vault"/>:keys.unlocked&&!ready?<><p role="status" className="text-sm">Migrated {count} items. Existing items remain available for migration if this is interrupted.</p>{error?<Button type="button" onClick={()=>{setError("");setVersion(v=>v+1);}}>Retry migration</Button>:<LoadingRegion label="Encrypting existing items"/>}</>:metadata?<form onSubmit={submit} className="flex flex-col gap-4" aria-busy={pending}>{!metadata.vault_version&&<><p className="text-sm text-muted-foreground">Choose a new master password different from your old login password. Only the old login password is sent for account verification.</p><Label htmlFor="legacy-password">Current login password</Label><Input id="legacy-password" name="legacy" type="password" autoComplete="current-password" maxLength={180} required disabled={pending}/></>}<Label htmlFor="master-password">{metadata.vault_version?"Master password":"Create a master password"}</Label><Input id="master-password" name="master" type="password" minLength={metadata.vault_version?1:12} maxLength={180} autoComplete={metadata.vault_version?"current-password":"new-password"} required disabled={pending}/>{!metadata.vault_version&&<><Label htmlFor="master-confirm">Confirm master password</Label><Input id="master-confirm" name="confirm" type="password" minLength={12} maxLength={180} autoComplete="new-password" required disabled={pending}/></>}<Button type="submit" disabled={pending}>{pending?<PendingContent label="Unlocking vault…"/>:metadata.vault_version?"Unlock vault":"Set up encryption"}</Button></form>:<Button type="button" onClick={()=>{setError("");setVersion(v=>v+1);}}>Retry</Button>}<Link href="/login" className="text-sm underline underline-offset-4">Sign in again</Link><Link href="/recover" className="text-sm underline underline-offset-4">Recover with your recovery key</Link></div>}</CardContent></Card></div>;
+}

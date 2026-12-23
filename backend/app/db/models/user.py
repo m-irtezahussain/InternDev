@@ -11,6 +11,12 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
     password_digest: Mapped[str] = mapped_column(String(255))
 
+    vault_salt: Mapped[str | None] = mapped_column(String(22), default=None)
+    wrapped_vault_key: Mapped[str | None] = mapped_column(String(96), default=None)
+    recovery_wrapped_key: Mapped[str | None] = mapped_column(String(96), default=None)
+    recovery_digest: Mapped[str | None] = mapped_column(String(255), default=None)
+    vault_version: Mapped[int] = mapped_column(default=0, server_default="0")
+
     is_active: Mapped[bool] = mapped_column(default=True)
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     failed_login_attempts: Mapped[int] = mapped_column(default=0, server_default="0")
