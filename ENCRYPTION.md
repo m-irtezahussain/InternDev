@@ -54,7 +54,7 @@ vault key (random, created in the browser at signup)
   the raw recovery key never leaves the device. Recovery rotates that credential.
 - Wrapping AAD is `interndev:v1:wrap:password` or
   `interndev:v1:wrap:recovery`. Item AAD is
-  `interndev:item:1:<owner id>:<projects|notes>:<crypto_id>`.
+  `interndev:item:1:<owner id>:<projects|notes|credentials>:<crypto_id>`.
 - Existing integer ids stay unchanged. A separate immutable UUID `crypto_id`
   makes AAD available before a new record is created. Revision checks reject
   concurrent stale saves; retries reuse the same note identity.
@@ -80,8 +80,8 @@ vault key (random, created in the browser at signup)
   protect compromised devices, extensions, or a malicious code-serving operator.
 - Recovery rewraps the SAME vault key, preserving existing items. Forgotten master
   password without a recovery key cannot be reset to recover encrypted content.
-- The implemented item modules are projects and notes. New modules (including
-  credentials and files) must use the same encrypted payload boundary before
+- The implemented item modules are projects, notes and credentials. New modules (including
+  files) must use the same encrypted payload boundary before
   they can store user content. Server-side plaintext search/RAG is not available.
 - Production CSP uses per-request nonces, self-hosted scripts, no third-party
   scripts, and `wasm-unsafe-eval` for libsodium. Development alone allows
@@ -90,3 +90,11 @@ vault key (random, created in the browser at signup)
 - Deploy over HTTPS. This integration uses established libsodium APIs; an independent
   security review of authentication, recovery and migration is required before
   advertising a production zero-knowledge guarantee or storing real credentials.
+
+## Credentials
+- Credential name, platform, username, secret, URL and notes use the `credentials` AAD context.
+  Only owner, project association, revision and timestamps remain visible to the server.
+- Reveal/copy is an explicit browser action. The reveal endpoint records a client-reported
+  timestamp; it does not decrypt content or prove that a secret was viewed.
+- Secrets are masked by default and remasked after 30 seconds or when the window loses
+  focus. Copy writes to the system clipboard; clipboard history is outside vault control.

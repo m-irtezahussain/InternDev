@@ -37,12 +37,12 @@ export async function createMaterial(password:string,vaultKey?:Uint8Array){
   return {material,vault,recoveryKey:await encode(recovery)};
  }catch(error){if(!vaultKey)s.memzero(vault);throw error;}finally{s.memzero(keys.wrap);s.memzero(recovery);}
 }
-function aad(owner:number,kind:"projects"|"notes",id:string){return `interndev:item:1:${owner}:${kind}:${id}`;}
-export async function encryptItem(key:Uint8Array,owner:number,kind:"projects"|"notes",id:string,value:unknown){
+function aad(owner:number,kind:"projects"|"notes"|"credentials",id:string){return `interndev:item:1:${owner}:${kind}:${id}`;}
+export async function encryptItem(key:Uint8Array,owner:number,kind:"projects"|"notes"|"credentials",id:string,value:unknown){
  const s=await sodium(),nonce=s.randombytes_buf(24),plain=s.from_string(JSON.stringify(value));
  try{const cipher=s.crypto_aead_xchacha20poly1305_ietf_encrypt(plain,aad(owner,kind,id),null,nonce,key),result=new Uint8Array(25+cipher.length);result[0]=1;result.set(nonce,1);result.set(cipher,25);return encode(result);}finally{s.memzero(plain);}
 }
-export async function decryptItem<T>(key:Uint8Array,owner:number,kind:"projects"|"notes",id:string,payload:string):Promise<T>{
+export async function decryptItem<T>(key:Uint8Array,owner:number,kind:"projects"|"notes"|"credentials",id:string,payload:string):Promise<T>{
  const s=await sodium(),data=await decode(payload);let plain:Uint8Array|undefined;
  try{if(data.length<41||data[0]!==1)throw new Error();plain=s.crypto_aead_xchacha20poly1305_ietf_decrypt(null,data.slice(25),aad(owner,kind,id),data.slice(1,25),key);return JSON.parse(s.to_string(plain)) as T;}catch{throw new Error("This item could not be decrypted or verified. Its saved data has not been changed.");}finally{if(plain)s.memzero(plain);}
 }

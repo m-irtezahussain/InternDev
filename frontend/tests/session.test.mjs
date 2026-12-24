@@ -86,3 +86,28 @@ test('encrypted note writes reject plaintext fields and preserve opaque payloads
  assert.equal((await noteProxy(request('interndev_access=valid','PATCH',encrypted),'7')).status,200);
  assert.equal((await noteProxy(request('','POST',{...encrypted,title:'plaintext'}))).status,400);
 });
+
+const {credentialProxy}=require('../lib/server/credentials.ts');
+const credentialCreate={owner_id:1,crypto_id:encrypted.crypto_id,payload:encrypted.payload,encryption_version:1,project_id:12};
+test('credentials proxy protects pages, rejects anonymous reads and foreign writes',async()=>{
+ assert.equal((await proxy(new NextRequest('http://localhost/credentials'))).status,307);
+ assert.equal((await credentialProxy(request())).status,401);
+ assert.equal((await credentialProxy(request('','POST',credentialCreate,'https://attacker.example'))).status,403);
+});
+test('credentials forwards strict encrypted contracts and native PATCH, reveal and delete',async()=>{
+ for(const [method,id,reveal,body,ending] of [['POST',undefined,false,credentialCreate,'/credentials/create'],['PATCH','7',false,{owner_id:1,payload:encrypted.payload,encryption_version:1,expected_revision:1,project_id:null},'/credentials/7'],['POST','7',true,undefined,'/credentials/7/reveal'],['DELETE','7',false,undefined,'/credentials/7']]){
+  globalThis.fetch=async(url,init)=>{assert.ok(url.endsWith(ending));assert.equal(init.method,method);assert.equal(init.headers.Authorization,'Bearer valid');if(body)assert.deepEqual(JSON.parse(init.body),body);return method==='DELETE'?new Response(null,{status:204}):Response.json({id:7});};
+  assert.equal((await credentialProxy(request('interndev_access=valid',method,body),id,reveal)).status,method==='DELETE'?204:200);
+ }
+});
+test('credential proxy enforces size, UUID, revision, metadata and query bounds',async()=>{
+ for(const body of [{...credentialCreate,secret:'plaintext'},{...credentialCreate,payload:'A'.repeat(90001)},{...credentialCreate,crypto_id:'not-uuid'},{...credentialCreate,project_id:2147483648},{...credentialCreate,expected_revision:0}])assert.equal((await credentialProxy(request('','POST',body))).status,400);
+ assert.equal((await credentialProxy(request('','PATCH',{...credentialCreate,expected_revision:1}),'7')).status,400);
+ for(const query of ['project_id=1&free=true','offset=-1','project_id=2147483648'])assert.equal((await credentialProxy(new NextRequest(`http://localhost/api/credentials?${query}`))).status,400);
+ globalThis.fetch=async()=>Response.json({detail:'database internal'},{status:409});
+ const response=await credentialProxy(request('interndev_access=valid'),'7');assert.equal(response.status,409);assert.ok(!(await response.text()).includes('database internal'));
+});
+test('credential list forwards project scope and pagination',async()=>{
+ globalThis.fetch=async(url)=>{assert.ok(url.endsWith('/credentials/?limit=20&offset=20&project_id=12'));return Response.json([]);};
+ assert.equal((await credentialProxy(new NextRequest('http://localhost/api/credentials?offset=20&project_id=12',{headers:{cookie:'interndev_access=valid'}}))).status,200);
+});

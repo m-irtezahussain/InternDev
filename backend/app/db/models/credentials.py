@@ -1,17 +1,19 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import String, ForeignKey, UniqueConstraint, Text, func, DateTime
+from sqlalchemy import String, ForeignKey, UniqueConstraint, Text, func, DateTime, SmallInteger
 from sqlalchemy.orm import  Mapped, mapped_column
 
 from app.db.base import Base
 
 class Credential(Base):
     __tablename__ = "credentials"
-    __table_args__ = (UniqueConstraint("user_id, crypto_id", name="uq_credentials_user_crypto_id"))
+    __table_args__ = (
+        UniqueConstraint("user_id", "crypto_id", name="uq_credentials_user_crypto_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), index=True, default=None)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), index=True, default=None)
 
     crypto_id: Mapped[str] = mapped_column(String(36))
     payload: Mapped[str] = mapped_column(Text)

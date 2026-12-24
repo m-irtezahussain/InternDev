@@ -85,3 +85,39 @@ test('a lost create response followed by edits updates the same encrypted note',
  globalThis.fetch=async(url,init)=>{if(init.method==='POST')return Response.json(item(payload,cryptoId));assert.equal(init.method,'PATCH');updates++;payload=JSON.parse(init.body).payload;return Response.json({...item(payload,cryptoId),revision:2});};
  const result=await saveNote({...note,title:'Newest title',project_id:null,crypto_id:cryptoId});assert.equal(result.id,9);assert.equal(result.title,'Newest title');assert.equal(updates,1);
 });
+
+const {saveCredential}=require('../lib/credentials.ts');
+test('credentials use their own crypto context and strict encrypted create/update contracts',async()=>{
+ const key=await cryptoApi.randomKey();unlockVault(owner,key);
+ const identity=crypto.randomUUID(),fields={platform:'Private platform',name:'Private service token',username:'developer',secret:'sensitive-value',url:'https://service.example',notes:'Private context'};
+ let stored,revision=0;
+ globalThis.fetch=async(url,init)=>{
+  const data=JSON.parse(init.body);assert.ok(!init.body.includes(fields.secret));assert.ok(!init.body.includes(fields.name));assert.ok(!init.body.includes(fields.platform));
+  if(init.method==='POST'){assert.equal(data.crypto_id,identity);assert.equal(data.expected_revision,undefined);}else{assert.equal(data.crypto_id,undefined);assert.equal(data.expected_revision,1);}
+  assert.equal(data.project_id,12);stored=data.payload;revision++;
+  return Response.json({...item(stored,identity),revision,project_id:12,last_revealed_at:null});
+ };
+ const first=await saveCredential({...fields,project_id:12,crypto_id:identity});assert.equal(first.secret,fields.secret);assert.equal(first.platform,fields.platform);
+ await assert.rejects(()=>cryptoApi.decryptItem(key,owner,'notes',identity,stored));
+ const second=await saveCredential({...fields,name:'Renamed',project_id:12,crypto_id:identity},first.id);assert.equal(second.name,'Renamed');assert.equal(second.revision,2);
+});
+test('credentials validate required fields and UTF-8 size before sending',async()=>{
+ let requests=0;globalThis.fetch=async()=>{requests++;throw new Error('should not send');};
+ const fields={name:'Token',username:'',secret:'value',url:'',notes:'',project_id:null,crypto_id:crypto.randomUUID()};
+ for(const data of [{...fields,name:' '},{...fields,platform:'x'.repeat(201)},{...fields,secret:''},{...fields,secret:'界'.repeat(16000),notes:'界'.repeat(16000)}])await assert.rejects(()=>saveCredential(data));
+ assert.equal(requests,0);
+});
+
+test('older credentials without platform still decrypt and can be edited',async()=>{
+ const {readItems}=require('../lib/vault/items.ts');
+ const key=await cryptoApi.randomKey();unlockVault(owner,key);
+ const cryptoId=crypto.randomUUID(),legacy={name:'Legacy credential',username:'dev',secret:'old-secret',url:'',notes:''};
+ const payload=await cryptoApi.encryptItem(key,owner,'credentials',cryptoId,legacy);
+ globalThis.fetch=async(url,init)=>{
+  if(!init?.method)return Response.json([item(payload,cryptoId)]);
+  const body=JSON.parse(init.body);assert.equal(init.method,'PATCH');assert.equal(body.platform,undefined);
+  return Response.json({...item(body.payload,cryptoId),revision:2});
+ };
+ const [old]=await readItems('credentials','?offset=0');assert.equal(old.platform,undefined);assert.equal(old.secret,legacy.secret);
+ const saved=await saveCredential({...old,platform:'GitHub',crypto_id:cryptoId},old.id);assert.equal(saved.platform,'GitHub');assert.equal(saved.secret,legacy.secret);
+});

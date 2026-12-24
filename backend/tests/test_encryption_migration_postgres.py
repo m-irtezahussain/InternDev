@@ -23,7 +23,8 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(connection.execute(text('SELECT name,description,encryption_version,revision,payload FROM projects')).one(),('Existing project','Existing description',0,0,None))
                 self.assertEqual(connection.execute(text('SELECT title,content,content_format,project_id FROM notes')).one(),('Existing note','Existing content','plain',1))
                 self.assertEqual(len(connection.scalar(text('SELECT crypto_id FROM notes'))),36)
-                self.assertEqual(connection.scalar(text('SELECT version_num FROM alembic_version')),'e14f8a02c9b1')
+                self.assertEqual(connection.scalar(text('SELECT version_num FROM alembic_version')),'7ac1340f582e')
+                self.assertTrue(inspect(connection).has_table('credentials'))
                 self.assertTrue(next(column for column in inspect(connection).get_columns('notes') if column['name']=='title')['nullable'])
         engine.dispose()
 

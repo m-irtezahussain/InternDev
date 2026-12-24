@@ -7,7 +7,7 @@ export async function proxy(request:NextRequest){
  const headers=new Headers(request.headers);headers.set("x-nonce",nonce);headers.set("Content-Security-Policy",policy);
  const next=()=>NextResponse.next({request:{headers}});
  let result:NextResponse;
- if(/^\/(projects|notes)(\/|$)/.test(request.nextUrl.pathname)){
+ if(/^\/(projects|notes|credentials)(\/|$)/.test(request.nextUrl.pathname)){
   try{const {response,apply}=await authenticatedFetch(request,"/auth/me");result=response.ok?apply(next()):new NextResponse("Workspace unavailable. Reload to retry.",{status:503});}
   catch(error){if(error instanceof SessionExpired){result=NextResponse.redirect(new URL("/login",request.url));clearSession(result);}else result=new NextResponse("Workspace unavailable. Reload to retry.",{status:503});}
  }else result=next();

@@ -6,7 +6,9 @@ from app.db.base import Base
 
 class Note(Base):
     __tablename__ = "notes"
-    __table_args__ = (UniqueConstraint("user_id", "crypto_id", name="uq_notes_owner_crypto_id"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "crypto_id", name="uq_notes_owner_crypto_id"),
+    )
     crypto_id: Mapped[str] = mapped_column(String(36), default=lambda: str(uuid4()))
     payload: Mapped[str | None] = mapped_column(Text, default=None)
     encryption_version: Mapped[int] = mapped_column(default=0, server_default="0")
